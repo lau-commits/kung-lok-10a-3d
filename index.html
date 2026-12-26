@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>功樂道44號 功樂大廈 A座 10樓A室 — 1:1 實景 3D 還原</title>
+  <style>
+    :root {
+      --bg-panel: rgba(15, 19, 26, 0.80);
+      --border-subtle: rgba(255, 255, 255, 0.12);
+      --border-active: rgba(234, 189, 118, 0.78);
+      --text-primary: #f4f6f9;
+      --text-secondary: #a8b3c4;
+      --accent: #e5b769;
+      --accent-soft: rgba(229, 183, 105, 0.18);
+      --font-sans: "PingFang HK", "Microsoft JhengHei", "Noto Sans TC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: #0e131b; color: var(--text-primary);
+      font-family: var(--font-sans); user-select: none;
+      -webkit-font-smoothing: antialiased;
+    }
+    #canvas-container { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
+    canvas { display: block; outline: none; touch-action: none; }
+
+    #loading-screen {
+      position: fixed; inset: 0; z-index: 100;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      background: radial-gradient(circle at 50% 45%, #1c2432 0%, #0b0f16 100%);
+      transition: opacity 0.55s ease, visibility 0.55s ease;
+    }
+    #loading-screen.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+    .loader-ring {
+      width: 46px; height: 46px; border-radius: 50%;
+      border: 2.5px solid rgba(229, 183, 105, 0.18); border-top-color: var(--accent);
+      animation: spin 0.9s linear infinite; margin-bottom: 14px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .loader-title { font-size: 16px; font-weight: 600; letter-spacing: 0.03em; }
+    .loader-sub { font-size: 12px; color: var(--text-secondary); margin-top: 6px; }
+
+    .glass {
+      background: var(--bg-panel);
+      backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--border-subtle);
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.40);
+    }
+
+    /* Top-left Architectural Title Card */
+    #title-card {
+      position: fixed; top: 16px; left: 16px; z-index: 20;
+      padding: 12px 15px; border-radius: 14px; max-width: 400px;
+    }
+    .badge-row { display: flex; align-items: center; gap: 7px; margin-bottom: 4px; flex-wrap: wrap; }
+    .pill-gold {
+      font-size: 10px; font-weight: 700; letter-spacing: 0.05em;
+      padding: 2px 7px; border-radius: 999px;
+      background: var(--accent-soft); color: var(--accent);
+      border: 1px solid rgba(229, 183, 105, 0.35);
+    }
+    .pill-muted {
+      font-size: 10px; color: var(--text-secondary);
+      padding: 2px 7px; border-radius: 999px; background: rgba(255,255,255,0.07);
+    }
+    #title-card h1 { font-size: 15.5px; font-weight: 700; line-height: 1.3; }
+    #title-card .sub { font-size: 11px; color: var(--text-secondary); margin-top: 2px; }
+    .spec-strip {
+      display: flex; flex-wrap: wrap; gap: 9px;
+      margin-top: 7px; padding-top: 7px;
+      border-top: 1px solid rgba(255,255,255,0.08);
+      font-size: 11px; color: #d5dce6;
+    }
+    .spec-strip strong { color: var(--accent); font-weight: 600; }
+
+    /* Compass Rose */
+    #compass-widget {
+      position: fixed; bottom: 82px; left: 18px; z-index: 20;
+      width: 62px; height: 62px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      pointer-events: none; transition: opacity 0.2s;
+    }
+    #compass-dial { width: 50px; height: 50px; transition: transform 0.08s linear; }
+
+    /* Live 1:1 Human Walkthrough Radar Minimap (bottom-left during Walkthrough) */
+    #walk-radar-card {
+      position: fixed; bottom: 80px; left: 16px; z-index: 25;
+      padding: 10px 12px; border-radius: 14px;
+      display: none; flex-direction: column; gap: 6px; width: 196px;
+    }
+    #walk-radar-card.visible { display: flex; }
+    #walk-radar-canvas {
+      width: 170px; height: 182px; border-radius: 8px;
+      background: rgba(10, 14, 21, 0.72); border: 1px solid rgba(255,255,255,0.08);
+    }
+    .radar-meta {
+      display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: #d6dde8;
+    }
+    .radar-meta strong { color: var(--accent); }
+    .radar-row { display: flex; justify-content: space-between; align-items: center; }
+
+    /* Walkthrough Top Bar with Real Human Height Slider (positioned cleanly below/clear of title card) */
+    #fp-hud {
+      position: fixed; top: 16px; left: 50%; transform: translateX(-50%);
+      z-index: 25; padding: 8px 14px; border-radius: 14px;
+      font-size: 11px; color: #f6e7c6; max-width: 520px;
+      display: none; align-items: center; justify-content: center; gap: 8px 12px; flex-wrap: wrap;
+    }
+    #fp-hud.visible { display: flex; }
+    .kbd {
+      display: inline-block; padding: 1px 5px; border-radius: 4px;
+      background: rgba(255,255,255,0.14); font-family: monospace; font-size: 10.5px;
+    }
+    .height-ctrl {
+      display: flex; align-items: center; gap: 7px;
+      padding-left: 10px; border-left: 1px solid rgba(255,255,255,0.16);
+      font-size: 11.5px; color: #e2e8f0;
+    }
+    .height-ctrl input[type="range"] { width: 82px; accent-color: var(--accent); cursor: pointer; }
+    #fp-reset-dist {
+      background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16);
+      color: #e2e8f0; border-radius: 6px; padding: 2px 7px; font-size: 10.5px; cursor: pointer;
+    }
+    #fp-reset-dist:hover { background: rgba(255,255,255,0.18); }
+
+    /* Right Inspector Panel */
+    #inspector {
+      position: fixed; top: 16px; right: 16px; z-index: 20;
+      width: 268px; border-radius: 14px; overflow: hidden;
+    }
+    #inspector.collapsed .inspector-body { display: none; }
+    .inspector-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 11px 14px; cursor: pointer; border-bottom: 1px solid rgba(255,255,255,0.07);
+    }
+    .inspector-header span { font-size: 12.5px; font-weight: 600; letter-spacing: 0.03em; }
+    .inspector-header .chevron { font-size: 11px; color: var(--text-secondary); transition: transform 0.2s; }
+    #inspector.collapsed .inspector-header { border-bottom: none; }
+    #inspector.collapsed .chevron { transform: rotate(-90deg); }
+    .inspector-body { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 11px; }
+
+    .section-label {
+      font-size: 10.5px; font-weight: 600; text-transform: uppercase;
+      letter-spacing: 0.06em; color: var(--text-secondary); margin-bottom: 5px;
+    }
+    .seg-group { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+    .seg-btn {
+      padding: 6.5px 4px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.1);
+      background: rgba(255,255,255,0.04); color: #d6dde8; font-size: 11.5px; font-family: inherit;
+      cursor: pointer; transition: all 0.16s ease; text-align: center;
+    }
+    .seg-btn:hover { background: rgba(255,255,255,0.1); }
+    .seg-btn.active {
+      background: var(--accent-soft); border-color: var(--border-active);
+      color: #fff2d6; font-weight: 600;
+    }
+
+    .toggle-list { display: flex; flex-direction: column; gap: 7px; }
+    .toggle-row {
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 11.8px; color: #dbe2ec; cursor: pointer;
+    }
+    .toggle-row input { display: none; }
+    .switch {
+      width: 34px; height: 19px; border-radius: 999px;
+      background: rgba(255,255,255,0.14); position: relative; transition: background 0.2s; flex-shrink: 0;
+    }
+    .switch::after {
+      content: ""; position: absolute; top: 2.5px; left: 2.5px;
+      width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: transform 0.2s;
+    }
+    .toggle-row input:checked + .switch { background: var(--accent); }
+    .toggle-row input:checked + .switch::after { transform: translateX(15px); }
+
+    .action-btn {
+      width: 100%; padding: 8px 10px; border-radius: 9px;
+      border: 1px solid rgba(229, 183, 105, 0.38); background: rgba(229, 183, 105, 0.12);
+      color: #fae3b4; font-size: 11.8px; font-weight: 600; font-family: inherit;
+      cursor: pointer; transition: all 0.16s ease;
+      display: flex; align-items: center; justify-content: center; gap: 6px;
+    }
+    .action-btn:hover { background: rgba(229, 183, 105, 0.24); }
+
+    /* Bottom Camera Dock */
+    #camera-dock {
+      position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+      z-index: 20; padding: 6px 8px; border-radius: 14px;
+      display: flex; align-items: center; gap: 4px;
+      max-width: calc(100vw - 24px); overflow-x: auto;
+    }
+    #camera-dock::-webkit-scrollbar { height: 0; }
+    .cam-btn {
+      padding: 7px 10px; border-radius: 9px; border: 1px solid transparent;
+      background: transparent; color: #cfd8e5; font-size: 11.8px; font-family: inherit;
+      white-space: nowrap; cursor: pointer; transition: all 0.16s ease;
+    }
+    .cam-btn:hover { background: rgba(255,255,255,0.09); color: #fff; }
+    .cam-btn.active {
+      background: var(--accent-soft); border-color: var(--border-active);
+      color: #fff3da; font-weight: 600;
+    }
+    .cam-btn.highlight { color: #f6d799; }
+    .dock-sep { width: 1px; height: 20px; background: rgba(255,255,255,0.14); margin: 0 3px; flex-shrink: 0; }
+
+    #interact-hint {
+      position: fixed; bottom: 72px; left: 50%; transform: translateX(-50%);
+      z-index: 20; padding: 5px 12px; border-radius: 999px;
+      font-size: 11.5px; color: #e8eef7; pointer-events: none;
+      opacity: 0; transition: opacity 0.2s ease;
+    }
+    #interact-hint.visible { opacity: 1; }
+
+    /* 3D CSS2D Labels */
+    .room-label {
+      padding: 4px 9px; border-radius: 8px; background: rgba(14, 18, 25, 0.78);
+      border: 1px solid rgba(229, 183, 105, 0.42); color: #f4f6f9; font-size: 11.5px;
+      line-height: 1.3; text-align: center; pointer-events: none; backdrop-filter: blur(6px);
+      white-space: nowrap;
+    }
+    .room-label .rl-name { font-weight: 700; color: #fff; font-size: 12px; }
+    .room-label .rl-dim { font-size: 10px; color: #e5b769; font-family: "Consolas", monospace; }
+    .dim-label {
+      padding: 2px 6px; border-radius: 4px; background: rgba(229, 183, 105, 0.92);
+      color: #13171f; font-size: 10.5px; font-weight: 700; font-family: "Consolas", monospace;
+      pointer-events: none; white-space: nowrap;
+    }
+
+    /* Reference Blueprint & Real Photos Modal */
+    #ref-modal {
+      position: fixed; inset: 0; z-index: 80;
+      background: rgba(7, 10, 15, 0.86); backdrop-filter: blur(10px);
+      display: none; align-items: center; justify-content: center; padding: 20px;
+    }
+    #ref-modal.open { display: flex; }
+    .modal-card { width: min(1060px, 100%); max-height: 92vh; border-radius: 16px; overflow: hidden; display: flex; flex-direction: column; }
+    .modal-head { display: flex; align-items: center; justify-content: space-between; padding: 13px 18px; border-bottom: 1px solid rgba(255,255,255,0.1); }
+    .modal-head h2 { font-size: 14.5px; font-weight: 700; }
+    .close-btn { background: rgba(255,255,255,0.08); border: none; color: #fff; width: 30px; height: 30px; border-radius: 8px; cursor: pointer; font-size: 16px; }
+    .close-btn:hover { background: rgba(255,255,255,0.18); }
+    .modal-tabs { display: flex; gap: 6px; padding: 10px 16px; border-bottom: 1px solid rgba(255,255,255,0.08); flex-wrap: wrap; }
+    .modal-body { padding: 14px; overflow: auto; display: flex; flex-direction: column; align-items: center; gap: 10px; background: #0d1118; }
+    .modal-body img { max-width: 100%; max-height: 64vh; object-fit: contain; border-radius: 8px; border: 1px solid rgba(255,255,255,0.12); }
+    .modal-caption { font-size: 12px; color: var(--text-secondary); text-align: center; max-width: 780px; line-height: 1.5; }
+
+    /* Virtual Touch Joystick (shown during 1:1 Walkthrough on touch/mobile screens) */
+    #touch-joystick {
+      position: fixed; bottom: max(76px, calc(env(safe-area-inset-bottom) + 68px)); left: 18px;
+      z-index: 26; width: 112px; height: 112px; border-radius: 50%;
+      display: none; align-items: center; justify-content: center;
+      touch-action: none;
+    }
+    #touch-joystick.visible { display: none; }
+    @media (pointer: coarse), (max-width: 900px) {
+      #touch-joystick.visible { display: flex; }
+    }
+    .joy-arrows {
+      position: absolute; inset: 8px; pointer-events: none;
+      color: rgba(255, 255, 255, 0.28); font-size: 9px;
+    }
+    .joy-arrows span { position: absolute; }
+    .joy-arrows .ja-u { top: 0; left: 50%; transform: translateX(-50%); }
+    .joy-arrows .ja-d { bottom: 0; left: 50%; transform: translateX(-50%); }
+    .joy-arrows .ja-l { left: 2px; top: 50%; transform: translateY(-50%); }
+    .joy-arrows .ja-r { right: 2px; top: 50%; transform: translateY(-50%); }
+    #joy-knob {
+      width: 46px; height: 46px; border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #f5d38e, #c89444);
+      border: 2px solid rgba(255, 248, 230, 0.72);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.48);
+      pointer-events: none;
+      transform: translate(0px, 0px);
+      transition: transform 0.04s linear;
+    }
+    .mobile-only { display: none; }
+
+    /* Mobile & Small Tablet Responsive Layout */
+    @media (max-width: 768px) {
+      .desktop-only { display: none !important; }
+      .mobile-only { display: inline; }
+
+      #title-card {
+        top: max(10px, env(safe-area-inset-top)); left: 10px;
+        padding: 8px 11px; border-radius: 12px;
+        max-width: calc(100vw - 122px);
+      }
+      .badge-row, #title-card .sub { display: none; }
+      #title-card h1 { font-size: 13px; line-height: 1.25; }
+      .spec-strip { margin-top: 4px; padding-top: 4px; gap: 6px; font-size: 10px; }
+
+      #inspector {
+        top: max(10px, env(safe-area-inset-top)); right: 10px;
+        width: min(252px, calc(100vw - 20px)); border-radius: 12px;
+      }
+      #inspector.collapsed { width: auto; min-width: 98px; }
+      .inspector-header { padding: 9px 11px; gap: 6px; }
+      .inspector-header span { font-size: 12px; }
+      .inspector-body { max-height: 68vh; overflow-y: auto; padding: 10px 12px 12px; }
+
+      #fp-hud {
+        top: max(92px, calc(env(safe-area-inset-top) + 86px));
+        left: 10px; right: 10px; transform: none; max-width: none;
+        padding: 6px 10px; border-radius: 11px; font-size: 10.5px; gap: 5px 8px;
+      }
+      .height-ctrl { padding-left: 0; border-left: none; font-size: 10.5px; }
+      .height-ctrl input[type="range"] { width: 70px; }
+
+      #walk-radar-card {
+        left: auto; right: 10px;
+        bottom: max(74px, calc(env(safe-area-inset-bottom) + 66px));
+        width: 122px; padding: 6px 7px; border-radius: 11px; gap: 4px;
+      }
+      #walk-radar-canvas { width: 106px; height: 114px; }
+      .radar-meta { font-size: 9.5px; }
+      .radar-row:last-child { display: none; }
+
+      #compass-widget {
+        width: 46px; height: 46px; left: 10px;
+        bottom: max(74px, calc(env(safe-area-inset-bottom) + 66px));
+      }
+      #compass-dial { width: 38px; height: 38px; }
+
+      #camera-dock {
+        bottom: max(10px, env(safe-area-inset-bottom));
+        padding: 5px 6px; border-radius: 13px;
+        max-width: calc(100vw - 16px);
+        -webkit-overflow-scrolling: touch;
+      }
+      .cam-btn { padding: 8px 11px; font-size: 12px; }
+
+      #interact-hint { bottom: 68px; font-size: 11px; }
+
+      #ref-modal { padding: 10px; }
+      .modal-head { padding: 10px 12px; }
+      .modal-head h2 { font-size: 13px; }
+      .modal-tabs {
+        flex-wrap: nowrap; overflow-x: auto; padding: 8px 10px;
+        -webkit-overflow-scrolling: touch;
+      }
+      .modal-tabs .seg-btn { flex-shrink: 0; padding: 6px 10px; font-size: 11px; }
+      .modal-body { padding: 10px; }
+      .modal-body img { max-height: 55vh; }
+    }
+  </style>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three.module.min.js",
+        "three/addons/controls/OrbitControls.js": "./vendor/OrbitControls.js",
+        "three/addons/environments/RoomEnvironment.js": "./vendor/RoomEnvironment.js",
+        "three/addons/lights/RectAreaLightUniformsLib.js": "./vendor/RectAreaLightUniformsLib.js",
+        "three/addons/renderers/CSS2DRenderer.js": "./vendor/CSS2DRenderer.js",
+        "three/addons/geometries/RoundedBoxGeometry.js": "./vendor/RoundedBoxGeometry.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="loading-screen">
+    <div class="loader-ring"></div>
+    <div class="loader-title">正在 1:1 還原功樂大廈 A座 10樓 A室 實景細節…</div>
+    <div class="loader-sub">載入實景主人房、廚房、浴室、窗外實拍景色與 1:1 真人步距物理碰撞引擎</div>
+  </div>
+
+  <div id="canvas-container"></div>
+
+  <!-- Top-left Architectural Title Card -->
+  <div id="title-card" class="glass">
+    <div class="badge-row">
+      <span class="pill-gold">實拍照片 1:1 還原</span>
+      <span class="pill-muted">1982 華光圖則 · 真人步距比例</span>
+    </div>
+    <h1>觀塘功樂道44號 功樂大廈 A座 10樓 A室</h1>
+    <div class="sub">Flat A, 10/F, Block A, Kung Lok Building · 實景主人房／浴室／廚房／窗景</div>
+    <div class="spec-strip">
+      <span>實用 <strong>678 呎</strong> (63.0 m²)</span>
+      <span>尺寸 <strong>27'-0" × 25'-11"</strong></span>
+      <span>樓底 <strong>2.68 m</strong></span>
+    </div>
+  </div>
+
+  <!-- First-Person Real Human Scale Walkthrough HUD -->
+  <div id="fp-hud" class="glass">
+    <span>🚶 1:1 真人漫遊 <span class="desktop-only">(防穿牆碰撞 · 47° 人眼視角)</span></span>
+    <span class="desktop-only"><span class="kbd">W</span><span class="kbd">A</span><span class="kbd">S</span><span class="kbd">D</span> 步行 · <span class="kbd">Shift</span> 快步 · 拖曳轉向</span>
+    <span class="mobile-only">左搖桿步行 · 滑動畫面環視</span>
+    <label class="height-ctrl">
+      身高 <strong id="fp-height-val">172 cm</strong> <span class="desktop-only">(視線 <span id="fp-eye-val">1.60m</span>)</span>
+      <input type="range" id="fp-height-slider" min="155" max="188" value="172" />
+    </label>
+  </div>
+
+  <!-- Mobile / Touch Virtual Joystick for 1:1 Walkthrough -->
+  <div id="touch-joystick" class="glass" aria-label="觸控漫遊搖桿">
+    <div class="joy-arrows">
+      <span class="ja-u">▲</span>
+      <span class="ja-d">▼</span>
+      <span class="ja-l">◄</span>
+      <span class="ja-r">►</span>
+    </div>
+    <div id="joy-knob"></div>
+  </div>
+
+  <!-- Live 1:1 Floorplan Walkthrough Radar Minimap -->
+  <div id="walk-radar-card" class="glass">
+    <canvas id="walk-radar-canvas" width="170" height="182"></canvas>
+    <div class="radar-meta">
+      <div class="radar-row"><span>目前位置</span><strong id="radar-room">飯廳 / 玄關</strong></div>
+      <div class="radar-row"><span>真實步距</span><strong id="radar-dist">0.0 m · 0 步</strong></div>
+      <div class="radar-row"><span>人物肩寬</span><span>44 cm (1:1碰撞)</span><button id="fp-reset-dist">重置</button></div>
+    </div>
+  </div>
+
+  <!-- Door Hover Hint -->
+  <div id="interact-hint" class="glass">點擊開／關門</div>
+
+  <!-- Compass Rose -->
+  <div id="compass-widget" class="glass" title="真實地理方位 (北偏西 45°)">
+    <svg id="compass-dial" viewBox="0 0 64 64">
+      <circle cx="32" cy="32" r="28" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="1"/>
+      <polygon points="32,8 36,32 32,27 28,32" fill="#e5b769"/>
+      <polygon points="32,56 36,32 32,37 28,32" fill="rgba(255,255,255,0.32)"/>
+      <text x="32" y="18" text-anchor="middle" fill="#e5b769" font-size="9" font-weight="700" dy="-11">N</text>
+      <circle cx="32" cy="32" r="2.2" fill="#fff"/>
+    </svg>
+  </div>
+
+  <!-- Right Inspector Panel -->
+  <div id="inspector" class="glass">
+    <div class="inspector-header" id="inspector-toggle">
+      <span>實景控制台</span>
+      <span class="chevron">▼</span>
+    </div>
+    <div class="inspector-body">
+      <div>
+        <div class="section-label">顯示模式 Display Mode</div>
+        <div class="seg-group" id="mode-group">
+          <button class="seg-btn active" data-mode="furnished">真實實景</button>
+          <button class="seg-btn" data-mode="shell">交樓清水</button>
+          <button class="seg-btn" data-mode="blueprint">原圖對照</button>
+        </div>
+      </div>
+
+      <div>
+        <div class="section-label">日照光影 Lighting</div>
+        <div class="seg-group" id="light-group">
+          <button class="seg-btn active" data-light="day">日間日光</button>
+          <button class="seg-btn" data-light="sunset">黃昏夕陽</button>
+          <button class="seg-btn" data-light="night">實拍夜景</button>
+        </div>
+      </div>
+
+      <div>
+        <div class="section-label">結構與比例 Structure</div>
+        <div class="toggle-list">
+          <label class="toggle-row">
+            <span>智能剖牆 (鳥瞰無遮擋)</span>
+            <input type="checkbox" id="chk-cutaway" checked />
+            <span class="switch"></span>
+          </label>
+          <label class="toggle-row">
+            <span>顯示天花板與燈具</span>
+            <input type="checkbox" id="chk-ceiling" />
+            <span class="switch"></span>
+          </label>
+          <label class="toggle-row">
+            <span>1:1 真人參考比例 (172cm)</span>
+            <input type="checkbox" id="chk-human" checked />
+            <span class="switch"></span>
+          </label>
+          <label class="toggle-row">
+            <span>1:1 尺寸標註與房名</span>
+            <input type="checkbox" id="chk-labels" checked />
+            <span class="switch"></span>
+          </label>
+          <label class="toggle-row">
+            <span>10樓窗外實拍景觀</span>
+            <input type="checkbox" id="chk-context" checked />
+            <span class="switch"></span>
+          </label>
+        </div>
+      </div>
+
+      <button class="action-btn" id="btn-open-ref">📷 對照實拍原圖與 1982 圖則</button>
+    </div>
+  </div>
+
+  <!-- Bottom Camera Bar -->
+  <div id="camera-dock" class="glass">
+    <button class="cam-btn active" data-cam="dollhouse">3D 鳥瞰</button>
+    <button class="cam-btn" data-cam="topdown">1:1 平面俯視</button>
+    <button class="cam-btn highlight" data-cam="walkthrough">🚶 1:1 真人漫遊</button>
+    <div class="dock-sep"></div>
+    <button class="cam-btn highlight" data-cam="master">1號主人房</button>
+    <button class="cam-btn highlight" data-cam="masterView">主人房窗景</button>
+    <button class="cam-btn highlight" data-cam="kitchen">實景廚房</button>
+    <button class="cam-btn highlight" data-cam="bath">實景浴室</button>
+    <div class="dock-sep"></div>
+    <button class="cam-btn" data-cam="living">客飯廳</button>
+    <button class="cam-btn" data-cam="balcony">露台</button>
+    <button class="cam-btn" data-cam="bed1">睡房1</button>
+    <button class="cam-btn" data-cam="bed2">睡房2</button>
+  </div>
+
+  <!-- Reference Modal (Real Uploaded Photos + 1982 Blueprint) -->
+  <div id="ref-modal">
+    <div class="modal-card glass">
+      <div class="modal-head">
+        <h2>實景參考對照：實拍相片 × 1982 華光發展商建築圖則</h2>
+        <button class="close-btn" id="btn-close-ref">✕</button>
+      </div>
+      <div class="modal-tabs">
+        <button class="seg-btn active" data-ref="realMaster">實拍：主人房全景</button>
+        <button class="seg-btn" data-ref="realMasterDoor">實拍：房門與掛鐘</button>
+        <button class="seg-btn" data-ref="realMasterBlind">實拍：大窗與斑馬簾</button>
+        <button class="seg-btn" data-ref="realMasterTop">實拍：俯視比例</button>
+        <button class="seg-btn" data-ref="realView">實拍：高清窗外夜景</button>
+        <button class="seg-btn" data-ref="realKitchen">實拍：廚房</button>
+        <button class="seg-btn" data-ref="realBath">實拍：浴室</button>
+        <button class="seg-btn" data-ref="bp1982">1982 華光圖則</button>
+        <button class="seg-btn" data-ref="midland">美聯 10樓A室</button>
+      </div>
+      <div class="modal-body">
+        <img id="ref-img" src="./assets/real/real_master_wide.jpg" alt="實景對照相片" />
+        <div id="ref-caption" class="modal-caption">
+          1號主人房全景實拍：西牆單人黑布藝床配高窗窗口冷氣、中間約 0.95 米寬柚木地板走道、東牆白色 A 字腳書桌配人體工學椅、北牆香港地圖、小圓几及東北角打印機。
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
